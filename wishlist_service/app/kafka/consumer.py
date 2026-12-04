@@ -145,6 +145,19 @@ async def handle_wishlist_delete_event(event_data: dict):
         except Exception as kafka_e:
              logger.error(f"Failed to send delete_failed event after deletion error: {kafka_e}")
 
+async def handle_wishlist_update_event(event_data: dict):
+    try:
+        async with AsyncSessionLocal() as session:
+            await WishlistService(session).update_item(
+                int(event_data["item_id"]), int(event_data["editor_user_id"]),
+                event_data["field"], event_data.get("value"))
+    except Exception as e:
+        logger.error(f"Error processing update event: {e}", exc_info=True)
+        if event_data.get("editor_user_id"):
+            await kafka_producer.send("wishlist.item.update_failed", {
+                "item_id": event_data.get("item_id"), "telegram_id": event_data["editor_user_id"],
+                "reason": "Внутренняя ошибка при изменении."})
+
 async def handle_wishlist_get_owner(event_data: dict):
     try:
         owner_id = event_data.get("owner_user_id")
@@ -276,6 +289,8 @@ class KafkaConsumer:
                     await handle_wishlist_unbook_event(msg.value)
                 elif msg.topic == "wishlist.item.delete":
                     await handle_wishlist_delete_event(msg.value)
+                elif msg.topic == "wishlist.item.update":
+                    await handle_wishlist_update_event(msg.value)
                 elif msg.topic == "wishlist.view.owner":
                     await handle_wishlist_get_owner(msg.value)
                 elif msg.topic == "wishlist.view.viewer":

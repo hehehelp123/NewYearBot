@@ -29,5 +29,8 @@ class UserRemoval(StatesGroup):
     choosing_user = State()
     confirming_delete = State()
 
+class WishlistEdit(StatesGroup):
+    waiting_for_value = State()
+
 class BookedItemsBrowser(StatesGroup):
     browsing = State()

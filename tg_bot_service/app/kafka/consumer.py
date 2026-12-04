@@ -117,8 +117,16 @@ class KafkaBotConsumer:
                         if msg.value.get("telegram_id"):
                             await self.bot.send_message(msg.value.get("telegram_id"),
                                                         f"⚠️ Товар '{msg.value.get('item_name', 'N/A')}', который ты бронировал, был удален владельцем.")
+                    elif msg.topic == "wishlist.item.updated_booker_notification":
+                        v = msg.value
+                        if v.get("telegram_id"):
+                            name = v.get("item_name", "N/A")
+                            extra = f" (теперь «{v['new_name']}»)" if v.get("new_name") and v.get("new_name") != name else ""
+                            await self.bot.send_message(v["telegram_id"],
+                                f"✏️ Владелец поменял {v.get('field_label', 'данные')} у подарка «{name}»{extra}, который ты бронировал. Бронь на месте.")
                     elif msg.topic in ("wishlist.item.add_failed", "wishlist.item.book_failed",
-                                       "wishlist.item.unbook_failed", "wishlist.item.delete_failed"):
+                                       "wishlist.item.unbook_failed", "wishlist.item.delete_failed",
+                                       "wishlist.item.update_failed"):
                         if msg.value.get("telegram_id"):
                             await self.bot.send_message(msg.value.get("telegram_id"),
                                                         f"❌ Ошибка: {msg.value.get('reason', 'N/A')}")

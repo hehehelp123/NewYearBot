@@ -23,6 +23,7 @@ consumer = KafkaConsumer(
     "wishlist.view.viewer",
     "wishlist.view.owner",
     "wishlist.item.delete",
+    "wishlist.item.update",
     "wishlist.item.add_manual",
     "wishlist.view.all",
     "wishlist.view.booked_items"

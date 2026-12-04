@@ -38,6 +38,10 @@ kafka-topics --create --if-not-exists --topic wishlist.item.delete --bootstrap-s
 kafka-topics --create --if-not-exists --topic wishlist.item.deleted --bootstrap-server kafka:29092 --partitions 1 --replication-factor 1
 kafka-topics --create --if-not-exists --topic wishlist.item.delete_failed --bootstrap-server kafka:29092 --partitions 1 --replication-factor 1
 kafka-topics --create --if-not-exists --topic wishlist.item.deleted_booker_notification --bootstrap-server kafka:29092 --partitions 1 --replication-factor 1
+kafka-topics --create --if-not-exists --topic wishlist.item.update --bootstrap-server kafka:29092 --partitions 1 --replication-factor 1
+kafka-topics --create --if-not-exists --topic wishlist.item.updated --bootstrap-server kafka:29092 --partitions 1 --replication-factor 1
+kafka-topics --create --if-not-exists --topic wishlist.item.update_failed --bootstrap-server kafka:29092 --partitions 1 --replication-factor 1
+kafka-topics --create --if-not-exists --topic wishlist.item.updated_booker_notification --bootstrap-server kafka:29092 --partitions 1 --replication-factor 1
 kafka-topics --create --if-not-exists --topic wishlist.item.book --bootstrap-server kafka:29092 --partitions 1 --replication-factor 1
 kafka-topics --create --if-not-exists --topic wishlist.item.booked --bootstrap-server kafka:29092 --partitions 1 --replication-factor 1
 kafka-topics --create --if-not-exists --topic wishlist.item.book_failed --bootstrap-server kafka:29092 --partitions 1 --replication-factor 1

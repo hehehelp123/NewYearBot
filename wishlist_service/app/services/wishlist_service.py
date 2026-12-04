@@ -280,6 +280,65 @@ class WishlistService:
             failure_payload["reason"] = f"Database error: {e}"
             await kafka_producer.send("wishlist.item.delete_failed", failure_payload)
 
+    EDITABLE_FIELDS = {"name", "cost", "item_url", "delivery_date", "is_infinitely_bookable"}
+    FIELD_LABELS = {"name": "название", "cost": "цену", "item_url": "ссылку",
+                    "delivery_date": "доставку", "is_infinitely_bookable": "тип брони"}
+
+    async def update_item(self, item_id: int, editor_user_id: int, field: str, value):
+        """Владелец правит одно поле позиции, не удаляя её (брони сохраняются)."""
+        failure_payload = {"item_id": item_id, "telegram_id": editor_user_id}
+        if field not in self.EDITABLE_FIELDS:
+            failure_payload["reason"] = f"Это поле нельзя менять: {field}"
+            await kafka_producer.send("wishlist.item.update_failed", failure_payload)
+            return
+        item = await self.get_item_by_id(item_id)
+        if not item:
+            failure_payload["reason"] = "Товар не найден (возможно, уже удалён)."
+            await kafka_producer.send("wishlist.item.update_failed", failure_payload)
+            return
+        if item.wishlist.owner_user_id != editor_user_id:
+            failure_payload["reason"] = "Менять можно только свой вишлист."
+            await kafka_producer.send("wishlist.item.update_failed", failure_payload)
+            return
+
+        if field == "is_infinitely_bookable":
+            value = bool(value)
+            if not value and len(item.bookings) > 1:
+                failure_payload["reason"] = ("Его уже забронировали несколько человек — "
+                                             "обычным (на одну бронь) его не сделать.")
+                await kafka_producer.send("wishlist.item.update_failed", failure_payload)
+                return
+        else:
+            value = (str(value).strip() if value is not None else "") or None
+            if field == "name" and not value:
+                failure_payload["reason"] = "Название не может быть пустым."
+                await kafka_producer.send("wishlist.item.update_failed", failure_payload)
+                return
+
+        old_name = item.name
+        owner_user_id = item.wishlist.owner_user_id
+        booker_ids = {b.booked_by_user_id for b in item.bookings} - {owner_user_id}
+        try:
+            setattr(item, field, value)
+            await self.db_session.commit()
+            logger.info(f"Item {item_id} field {field} updated by {editor_user_id}")
+            await kafka_producer.send("wishlist.item.updated", {
+                "item_id": item_id, "field": field, "value": value,
+                "owner_user_id": owner_user_id, "telegram_id": editor_user_id,
+            })
+            # поменяли тип брони — бронирующим это ни о чём; остальное им важно знать
+            if field != "is_infinitely_bookable":
+                for booker_id in booker_ids:
+                    await kafka_producer.send("wishlist.item.updated_booker_notification", {
+                        "item_id": item_id, "item_name": old_name, "new_name": item.name,
+                        "field_label": self.FIELD_LABELS[field], "telegram_id": booker_id,
+                    })
+        except Exception as e:
+            logger.error(f"Failed to update item {item_id}: {e}", exc_info=True)
+            await self.db_session.rollback()
+            failure_payload["reason"] = "Ошибка базы, попробуй ещё раз."
+            await kafka_producer.send("wishlist.item.update_failed", failure_payload)
+
     async def get_and_push_wishlist_for_owner(self, owner_user_id: int, requester_user_id: int):
         wishlist = await self.get_wishlist_by_owner_id(owner_user_id)
         if not wishlist:

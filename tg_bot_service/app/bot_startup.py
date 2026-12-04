@@ -19,7 +19,7 @@ from app.bot.constants import (
 )
 from app.bot.states import (
     ActionForm, AllWishlistsBrowser, WishlistBrowser, MediaUpload, AlbumBrowser,
-    UserRemoval, WishlistAddManual, BookedItemsBrowser
+    UserRemoval, WishlistAddManual, BookedItemsBrowser, WishlistEdit
 )
 
 from app.handlers.common import (
@@ -37,7 +37,7 @@ from app.handlers.admin import (
 )
 from app.handlers.tickets import tickets_callback_handler
 from app.handlers.wishlist import (
-    all_wishlists_navigation_handler, wishlist_navigation_handler,
+    all_wishlists_navigation_handler, wishlist_navigation_handler, process_wishlist_edit_value,
     wishlist_add_url_handler, process_manual_wishlist_name,
     process_manual_wishlist_cost, process_manual_wishlist_url,
     process_manual_wishlist_confirm, booked_items_navigation_handler,
@@ -76,6 +76,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         "wishlist.item.unbook_failed",
         "wishlist.item.delete_failed",
         "wishlist.item.deleted_booker_notification",
+        "wishlist.item.update_failed",
+        "wishlist.item.updated_booker_notification",
         "wishlist.view.booked_items_success",
         "wishlist.view.booked_items_failed",
     ]
@@ -116,6 +118,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     dp.message.register(back_to_welcome_handler, F.text == BACK_TO_WELCOME_BUTTON)
 
     dp.message.register(start_button_handler, F.text == CLOSE_WISHLIST_BUTTON, StateFilter(WishlistBrowser.browsing))
+    dp.message.register(process_wishlist_edit_value, StateFilter(WishlistEdit.waiting_for_value), F.text)
     dp.message.register(start_button_handler, F.text == CLOSE_BOOKED_BUTTON, StateFilter(BookedItemsBrowser.browsing))
 
     dp.callback_query.register(all_wishlists_navigation_handler, StateFilter(AllWishlistsBrowser.choosing_owner))
