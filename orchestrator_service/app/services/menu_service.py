@@ -1,4 +1,5 @@
 import asyncio
+import time
 import httpx
 import logging
 from app.core.config import settings
@@ -15,14 +16,30 @@ class MenuService:
         ]
         self.menu_tree = {}
         self.command_map = {}
+        # сервисы, которые не ответили при сборке: после ребута Pi оркестратор стартует раньше них,
+        # и меню оставалось без Вишлистов/Билетов/Музыки до ручного рестарта
+        self.missing: list[str] = []
+        self.built_at = 0.0
         self.client = httpx.AsyncClient()
 
     async def _fetch_features(self, url: str):
         try:
             response = await self.client.get(f"{url}/api/v1/features")
+            if response.status_code == 404:
+                return {}  # у сервиса нет пунктов меню — это не сбой
             response.raise_for_status()
             return response.json()
-        except Exception as e: logger.error(f"Failed features from {url}: {e}"); return None
+        except Exception as e:
+            logger.error(f"Failed features from {url}: {e}")
+            self.missing.append(url)
+            return None
+
+    async def refresh_if_incomplete(self, min_interval: float = 10.0) -> bool:
+        if not self.missing or time.monotonic() - self.built_at < min_interval:
+            return False
+        logger.info(f"Menu incomplete (no answer from {self.missing}), rebuilding")
+        await self.build_menu_tree()
+        return True
 
     def _process_item_for_command_map(self, item):
         if not isinstance(item, dict): return
@@ -35,6 +52,8 @@ class MenuService:
 
     async def build_menu_tree(self):
         logger.info("Building menu tree...")
+        self.missing = []
+        self.built_at = time.monotonic()
         tasks = [self._fetch_features(url) for url in self.service_urls]
         feature_responses = await asyncio.gather(*tasks)
         all_menu_parts, all_command_parts = [], []

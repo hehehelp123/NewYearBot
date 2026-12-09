@@ -12,6 +12,9 @@ router = APIRouter()
 
 @router.get("/menu")
 async def get_menu(request: Request):
+    if await menu_service.refresh_if_incomplete():
+        request.app.state.menu_tree = menu_service.menu_tree
+        request.app.state.command_map = menu_service.command_map
     return request.app.state.menu_tree
 
 @router.post("/tickets")

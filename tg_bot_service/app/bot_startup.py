@@ -131,7 +131,22 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     dp.message.register(menu_handler, F.text)
 
     logging.info("Handlers registered. Starting polling...")
-    polling_task = asyncio.create_task(dp.start_polling(bot, drop_pending_updates=True))
+    async def _poll_forever():
+        # После ребута Pi сеть до Telegram (VPN/DNS) поднимается не сразу: первый get_me
+        # падал, задача polling молча завершалась, а процесс жил — бот «молчал» до ручного рестарта.
+        delay = 5
+        while True:
+            try:
+                await dp.start_polling(bot, drop_pending_updates=True, handle_signals=False)
+                logging.warning("Polling exited without error, restarting in %ss", delay)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logging.error("Polling crashed: %s; restarting in %ss", e, delay, exc_info=True)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 60)
+
+    polling_task = asyncio.create_task(_poll_forever())
     logging.info("Aiogram bot polling started")
     try:
         yield

@@ -1,5 +1,6 @@
 import logging
 import re
+import time
 from typing import Dict, List, Optional
 from datetime import datetime
 
@@ -31,21 +32,31 @@ def get_current_new_year() -> Optional[int]:
 def get_media_folder(album_id: str) -> str:
     return f"photos/{album_id}"
 
+SCHEMA_TTL_SECONDS = 60
+
+
 def get_schema_loader():
     schema_cache: Dict = {}
+    loaded_at = [0.0]
 
     async def load_schema(flag=0) -> Dict:
-        if schema_cache and flag == 0: return schema_cache
+        # кеш живёт минуту: раньше бот навсегда запоминал меню, собранное оркестратором
+        # до того, как поднялись остальные сервисы (после ребута — без Вишлистов и пр.)
+        fresh = time.monotonic() - loaded_at[0] < SCHEMA_TTL_SECONDS
+        if schema_cache and flag == 0 and fresh: return schema_cache
         try:
             response = await http_client.client.get(f"{settings.ORCHESTRATOR_URL}/api/v1/menu")
             response.raise_for_status()
-            schema_cache.update(response.json())
-            logger.info("Схема меню успешно загружена/обновлена.")
+            new_schema = response.json()
+            if new_schema != schema_cache:
+                schema_cache.clear()
+                schema_cache.update(new_schema)
+                logger.info("Схема меню загружена/обновлена: %s пунктов.", len(new_schema.get("items", [])))
+            loaded_at[0] = time.monotonic()
             return schema_cache
         except Exception as exc:
-            logger.exception("Не удалось загрузить schema.json: %s", exc)
-            schema_cache.clear()
-            return schema_cache
+            logger.exception("Не удалось загрузить меню: %s", exc)
+            return schema_cache  # старое меню лучше пустого
 
     return load_schema
 
